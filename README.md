@@ -1,36 +1,34 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Record Globe
 
-## Getting Started
+Import a Discogs collection and see each record on a 3D globe, placed where its artist is from.
 
-First, run the development server:
+Stack: Next.js 16 (App Router, Cache Components) · Supabase (Postgres + Auth) · MapLibre GL (globe projection) · Vitest.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Setup
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+1. `npm install`
+2. Copy `.env.example` to `.env.local` and fill in every value (Supabase keys, the one allowed email, Discogs username + personal access token, a MusicBrainz User-Agent with contact info).
+3. Apply the database schema to your Supabase project:
+   ```bash
+   npx supabase link --project-ref <your-project-ref>
+   npx supabase db push
+   ```
+4. In Supabase → Authentication → URL Configuration, add `http://localhost:3000/auth/confirm` (and your Vercel URL's `/auth/confirm`) to the redirect allow-list.
+5. `npm run dev`, sign in with the allowed email, then open **Import**.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## How placement works
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+For each record, in order:
 
-## Learn More
+1. **Manual**: a place you chose yourself is never overwritten.
+2. **Artist origin** (`place_source = 'system'`): MusicBrainz artist matched by its Discogs link; birthplace/formation city if it is in the artist's country, else their main area, walked up to the country.
+3. **First-release country** (`'discogs'`): the country of the album's earliest release on Discogs, mapped through `src/lib/places/discogsCountry.ts`.
+4. Otherwise **Unplaced**.
 
-To learn more about Next.js, take a look at the following resources:
+The import runs as a resumable job (`/api/import` starts it, `/api/import/step` does ~40 s of rate-limited lookups per call). Lookups are cached in shared tables, so re-imports only fetch what's new.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Scripts
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `npm test`: unit tests (rate limiting, Discogs pagination, place resolution)
+- `npm run build` / `npm run lint`
+- `node scripts/build-geo.mjs <ne_50m_admin_0_countries.geojson>`: regenerates the country shapes and the places seed migration
