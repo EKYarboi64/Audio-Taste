@@ -2,9 +2,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { Globe, type PlaceCount } from "@/components/Globe";
-import { YearFilter } from "@/components/YearFilter";
+import { FilterPanel } from "@/components/FilterPanel";
 import type { PlaceRecord } from "@/app/api/records/route";
-import { describe, isActive, toQueryString, type YearFilter as Filter } from "@/lib/filters/yearFilter";
+import { describe, isActive, toQueryString, type CollectionFilter } from "@/lib/filters/collectionFilter";
+import type { GenreOption } from "@/lib/filters/genreFilter";
 
 // Tagged with the place + filter it was fetched for, so a stale result shows as loading.
 type RecordsState =
@@ -16,15 +17,19 @@ export function CollectionView({
   counts,
   total,
   unplaced,
-  hiddenUnknown,
+  hiddenUnknownYear,
+  hiddenUnknownGenre,
   filter,
+  genreOptions,
   maxYear,
 }: {
   counts: PlaceCount[];
   total: number;
   unplaced: number;
-  hiddenUnknown: number;
-  filter: Filter;
+  hiddenUnknownYear: number;
+  hiddenUnknownGenre: number;
+  filter: CollectionFilter;
+  genreOptions: GenreOption[];
   maxYear: number;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -73,7 +78,7 @@ export function CollectionView({
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
       <div className="relative min-h-[60vh] flex-1 md:min-h-0">
         <Globe counts={counts} selectedId={selectedId} onSelect={select} />
-        <YearFilter filter={filter} maxYear={maxYear} />
+        <FilterPanel filter={filter} maxYear={maxYear} genreOptions={genreOptions} />
       </div>
       {/* Keyboard / screen-reader friendly view of the same data. */}
       <aside
@@ -135,9 +140,14 @@ export function CollectionView({
               {filtered && <span className="font-normal text-zinc-500"> · {describe(filter)}</span>}
             </p>
             {!!unplaced && <p className="text-amber-700 dark:text-amber-400">{unplaced} unplaced</p>}
-            {filtered && !!hiddenUnknown && (
+            {filtered && !!hiddenUnknownYear && (
               <p className="text-zinc-500">
-                {hiddenUnknown} record{hiddenUnknown === 1 ? "" : "s"} with unknown year hidden
+                {hiddenUnknownYear} record{hiddenUnknownYear === 1 ? "" : "s"} with unknown year hidden
+              </p>
+            )}
+            {filtered && !!hiddenUnknownGenre && (
+              <p className="text-zinc-500">
+                {hiddenUnknownGenre} record{hiddenUnknownGenre === 1 ? "" : "s"} with unknown genre hidden
               </p>
             )}
             {filtered && total === 0 && <p className="mt-3 text-zinc-500">No records match this filter.</p>}

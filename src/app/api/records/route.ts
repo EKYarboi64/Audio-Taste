@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getAllowedUser } from "@/lib/supabase/server";
-import { parseYearFilter, toRpcArgs } from "@/lib/filters/yearFilter";
+import { parseCollectionFilter, toRpcArgs } from "@/lib/filters/collectionFilter";
 
 export type PlaceRecord = {
   item_id: number;
@@ -17,7 +17,7 @@ const PlaceId = z.string().trim().min(1).max(64);
 
 /**
  * The signed-in user's records at one globe place (country rollup, matching place_counts).
- * Accepts the same year filter params as the home page (see lib/filters/yearFilter).
+ * Accepts the same filter params as the home page (see lib/filters/collectionFilter).
  */
 export async function GET(request: NextRequest) {
   const user = await getAllowedUser();
@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
     p_place_id: place.data,
     p_level: "country",
     p_user_id: user.id,
-    ...toRpcArgs(parseYearFilter(request.nextUrl.searchParams)),
+    ...toRpcArgs(parseCollectionFilter(request.nextUrl.searchParams)),
   });
   if (error) {
     console.error("place_records failed", error);

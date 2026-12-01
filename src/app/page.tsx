@@ -4,9 +4,17 @@ import { redirect } from "next/navigation";
 import { getAllowedUser } from "@/lib/supabase/server";
 import type { PlaceCount } from "@/components/Globe";
 import { CollectionView } from "@/components/CollectionView";
-import { currentYear, parseYearFilter, toRpcArgs } from "@/lib/filters/yearFilter";
+import { currentYear } from "@/lib/filters/yearFilter";
+import { parseCollectionFilter, toRpcArgs } from "@/lib/filters/collectionFilter";
+import { groupGenreOptions, type GenreRow } from "@/lib/filters/genreFilter";
 
-type Summary = { collection_total: number; matching_total: number; matching_unplaced: number; unknown_year_hidden: number };
+type Summary = {
+  collection_total: number;
+  matching_total: number;
+  matching_unplaced: number;
+  unknown_year_hidden: number;
+  unknown_genre_hidden: number;
+};
 
 export default function Home({ searchParams }: PageProps<"/">) {
   return (
@@ -31,15 +39,20 @@ async function CollectionGlobe({ searchParams }: { searchParams: PageProps<"/">[
   const user = await getAllowedUser();
   if (!user) redirect("/login");
 
-  // The year filter lives in the URL (see lib/filters/yearFilter), so Apply is just a navigation.
-  const filter = parseYearFilter(await searchParams);
-  const yearArgs = toRpcArgs(filter);
+  // The filters live in the URL (see lib/filters/collectionFilter), so Apply is just a navigation.
+  const filter = parseCollectionFilter(await searchParams);
+  const filterArgs = toRpcArgs(filter);
 
-  const [{ data: counts, error }, { data: summaryRows, error: summaryError }] = await Promise.all([
-    user.supabase.rpc("place_counts", { p_level: "country", p_user_id: user.id, ...yearArgs }),
-    user.supabase.rpc("collection_summary", { p_user_id: user.id, ...yearArgs }),
+  const [
+    { data: counts, error },
+    { data: summaryRows, error: summaryError },
+    { data: genreRows, error: genreError },
+  ] = await Promise.all([
+    user.supabase.rpc("place_counts", { p_level: "country", p_user_id: user.id, ...filterArgs }),
+    user.supabase.rpc("collection_summary", { p_user_id: user.id, ...filterArgs }),
+    user.supabase.rpc("collection_genres", { p_user_id: user.id }),
   ]);
-  const failure = error ?? summaryError;
+  const failure = error ?? summaryError ?? genreError;
   if (failure) {
     return (
       <p role="alert" className="p-4 text-sm text-red-600">
@@ -53,7 +66,8 @@ async function CollectionGlobe({ searchParams }: { searchParams: PageProps<"/">[
     collectionTotal: Number(raw?.collection_total ?? 0),
     total: Number(raw?.matching_total ?? 0),
     unplaced: Number(raw?.matching_unplaced ?? 0),
-    hiddenUnknown: Number(raw?.unknown_year_hidden ?? 0),
+    hiddenUnknownYear: Number(raw?.unknown_year_hidden ?? 0),
+    hiddenUnknownGenre: Number(raw?.unknown_genre_hidden ?? 0),
   };
 
   if (summary.collectionTotal === 0) {
@@ -70,8 +84,10 @@ async function CollectionGlobe({ searchParams }: { searchParams: PageProps<"/">[
       counts={rows.map((r) => ({ ...r, record_count: Number(r.record_count) }))}
       total={summary.total}
       unplaced={summary.unplaced}
-      hiddenUnknown={summary.hiddenUnknown}
+      hiddenUnknownYear={summary.hiddenUnknownYear}
+      hiddenUnknownGenre={summary.hiddenUnknownGenre}
       filter={filter}
+      genreOptions={groupGenreOptions((genreRows ?? []) as GenreRow[])}
       maxYear={currentYear()}
     />
   );

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { get, type ParamSource } from "./params";
 
 /**
  * The globe's year filter (PRD F6). It lives in the home page URL, e.g. `/?basis=original&decades=1960,1990`
@@ -17,19 +18,11 @@ export type YearFilter = { basis: YearBasis; from: number | null; to: number | n
 
 export const NO_FILTER: YearFilter = { basis: "original", from: null, to: null, decades: null };
 
-type ParamSource = URLSearchParams | Record<string, string | string[] | undefined>;
-
 const Basis = z.enum(["original", "pressing"]);
 const Year = z.coerce.number().int();
 
 export function currentYear(): number {
   return new Date().getFullYear();
-}
-
-function get(src: ParamSource, key: string): string | undefined {
-  const v = src instanceof URLSearchParams ? src.get(key) ?? undefined : src[key];
-  const s = Array.isArray(v) ? v[0] : v;
-  return s?.trim() ? s.trim() : undefined;
 }
 
 function year(raw: string | undefined): number | null {
@@ -56,6 +49,14 @@ export function normalizeRange(from: number | null, to: number | null, maxYear =
   let hi = Math.min(Math.max(to ?? maxYear, MIN_YEAR), maxYear);
   if (lo > hi) [lo, hi] = [hi, lo];
   return { from: lo > MIN_YEAR ? lo : null, to: hi < maxYear ? hi : null };
+}
+
+/** Settle a draft from the panel: decades win over the range, and the range is clamped and normalized. */
+export function normalizeYearFilter(f: YearFilter, maxYear = currentYear()): YearFilter {
+  const decades = f.decades?.length ? f.decades : null;
+  return decades
+    ? { basis: f.basis, from: null, to: null, decades }
+    : { basis: f.basis, ...normalizeRange(f.from, f.to, maxYear), decades: null };
 }
 
 export function isActive(f: YearFilter): boolean {
