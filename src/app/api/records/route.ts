@@ -1,0 +1,40 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
+import { getAllowedUser } from "@/lib/supabase/server";
+import { parseYearFilter, toRpcArgs } from "@/lib/filters/yearFilter";
+
+export type PlaceRecord = {
+  item_id: number;
+  release_id: number;
+  title: string;
+  artists_display: string;
+  thumb_url: string | null;
+  /** The year the filter used (original or pressing, per the filter's basis). null = unknown. */
+  year: number | null;
+};
+
+const PlaceId = z.string().trim().min(1).max(64);
+
+/**
+ * The signed-in user's records at one globe place (country rollup, matching place_counts).
+ * Accepts the same year filter params as the home page (see lib/filters/yearFilter).
+ */
+export async function GET(request: NextRequest) {
+  const user = await getAllowedUser();
+  if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+
+  const place = PlaceId.safeParse(request.nextUrl.searchParams.get("place"));
+  if (!place.success) return NextResponse.json({ error: "Missing or invalid place" }, { status: 400 });
+
+  const { data, error } = await user.supabase.rpc("place_records", {
+    p_place_id: place.data,
+    p_level: "country",
+    p_user_id: user.id,
+    ...toRpcArgs(parseYearFilter(request.nextUrl.searchParams)),
+  });
+  if (error) {
+    console.error("place_records failed", error);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+  return NextResponse.json({ records: (data ?? []) as PlaceRecord[] });
+}

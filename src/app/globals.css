@@ -24,3 +24,54 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Two-handle year slider: two native range inputs stacked on one track (see YearFilter.tsx).
+   The inputs ignore pointer events so only their thumbs are draggable, letting both thumbs be reached. */
+.dual-range input[type="range"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  pointer-events: none;
+}
+.dual-range input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  pointer-events: auto;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 9999px;
+  background: #047857;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px #047857;
+  cursor: grab;
+}
+.dual-range input[type="range"]::-moz-range-thumb {
+  pointer-events: auto;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 9999px;
+  background: #047857;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px #047857;
+  cursor: grab;
+}
+.dual-range input[type="range"]:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid #047857;
+  outline-offset: 2px;
+}
+.dual-range input[type="range"]:focus-visible::-moz-range-thumb {
+  outline: 2px solid #047857;
+  outline-offset: 2px;
+}
+.dual-range input[type="range"]:disabled::-webkit-slider-thumb {
+  background: #a1a1aa;
+  box-shadow: 0 0 0 1px #a1a1aa;
+  cursor: not-allowed;
+}
+.dual-range input[type="range"]:disabled::-moz-range-thumb {
+  background: #a1a1aa;
+  box-shadow: 0 0 0 1px #a1a1aa;
+  cursor: not-allowed;
+}

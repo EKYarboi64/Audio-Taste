@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import "maplibre-gl/dist/maplibre-gl.css";
-import type { Map as MapLibreMap } from "maplibre-gl";
+import type { ExpressionSpecification, FilterSpecification, GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 
 export type PlaceCount = {
   place_id: string;
@@ -15,10 +15,42 @@ export type PlaceCount = {
 // Free vector basemap, no API key. Borders and labels refine as you zoom, loading only tiles in view.
 const BASEMAP = "https://tiles.openfreemap.org/styles/positron";
 
-/** The MapLibre globe: countries shaded by record count, plus markers for continent-level placements. */
-export function Globe({ counts }: { counts: PlaceCount[] }) {
+/**
+ * The MapLibre globe: countries shaded by record count, plus markers for continent-level placements.
+ * Clicking a place with records calls onSelect; selectedId gets an outline.
+ */
+export function Globe({
+  counts,
+  selectedId,
+  onSelect,
+}: {
+  counts: PlaceCount[];
+  selectedId: string | null;
+  onSelect: (placeId: string) => void;
+}) {
   const container = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
   const [failed, setFailed] = useState(false);
+  // Read through refs so new counts, a new callback or a new selection never rebuild the map
+  // (that would reset the camera every time a filter is applied).
+  const onSelectRef = useRef(onSelect);
+  const selectedRef = useRef(selectedId);
+  const countsRef = useRef(counts);
+  useEffect(() => {
+    onSelectRef.current = onSelect;
+  }, [onSelect]);
+
+  useEffect(() => {
+    selectedRef.current = selectedId;
+    const map = mapRef.current;
+    if (map?.getLayer("country-selected")) map.setFilter("country-selected", selectedFilter(selectedId));
+  }, [selectedId]);
+
+  useEffect(() => {
+    countsRef.current = counts;
+    // Before the map is ready, the load handlers below pick up countsRef instead.
+    if (mapRef.current) applyCounts(mapRef.current, counts);
+  }, [counts]);
 
   useEffect(() => {
     if (!container.current) return;
@@ -46,44 +78,28 @@ export function Globe({ counts }: { counts: PlaceCount[] }) {
         if (!map) return;
         map.setProjection({ type: "globe" });
 
-        const max = Math.max(1, ...counts.filter((c) => c.level === "country").map((c) => c.record_count));
         map.addSource("countries", { type: "geojson", data: "/geo/countries.geojson", promoteId: "id" });
         map.addLayer({
           id: "country-fill",
           type: "fill",
           source: "countries",
-          paint: {
-            "fill-color": [
-              "interpolate", ["linear"], ["coalesce", ["feature-state", "count"], 0],
-              0, "rgba(0,0,0,0)",
-              1, "#a7f3d0",
-              max, "#047857",
-            ],
-            "fill-opacity": 0.75,
-          },
+          paint: { "fill-color": fillColor(countsRef.current), "fill-opacity": 0.75 },
+        }, firstSymbolLayer(map));
+        map.addLayer({
+          id: "country-selected",
+          type: "line",
+          source: "countries",
+          filter: selectedFilter(selectedRef.current),
+          paint: { "line-color": "#064e3b", "line-width": 2 },
         }, firstSymbolLayer(map));
         map.on("sourcedata", function setCounts(e) {
           if (!map || e.sourceId !== "countries" || !map.isSourceLoaded("countries")) return;
           map.off("sourcedata", setCounts);
-          for (const c of counts) {
-            if (c.level === "country") map.setFeatureState({ source: "countries", id: c.place_id }, { count: c.record_count });
-          }
+          setCountryStates(map, countsRef.current);
         });
 
         // Records placed only at continent/sub-continent level (e.g. "Europe").
-        map.addSource("place-markers", {
-          type: "geojson",
-          data: {
-            type: "FeatureCollection",
-            features: counts
-              .filter((c) => c.level !== "country" && c.lat != null && c.lng != null)
-              .map((c) => ({
-                type: "Feature" as const,
-                properties: { name: c.name, count: c.record_count },
-                geometry: { type: "Point" as const, coordinates: [c.lng!, c.lat!] },
-              })),
-          },
-        });
+        map.addSource("place-markers", { type: "geojson", data: markerData(countsRef.current) });
         map.addLayer({
           id: "place-markers",
           type: "circle",
@@ -95,18 +111,25 @@ export function Globe({ counts }: { counts: PlaceCount[] }) {
             "circle-radius": ["interpolate", ["linear"], ["get", "count"], 1, 6, 50, 18],
           },
         });
+        // Everything applyCounts touches now exists.
+        mapRef.current = map;
 
-        const popup = new maplibregl.Popup({ closeButton: false });
-        map.on("click", "country-fill", (e) => {
-          const f = e.features?.[0];
-          if (!f || !map) return;
-          const n = (f.state as { count?: number })?.count ?? 0;
-          popup.setLngLat(e.lngLat).setText(`${f.properties.name}: ${n} record${n === 1 ? "" : "s"}`).addTo(map);
+        // Markers sit above the country fill, so a marker click wins over the country underneath.
+        map.on("click", (e) => {
+          if (!map) return;
+          const [f] = map.queryRenderedFeatures(e.point, { layers: ["place-markers", "country-fill"] });
+          if (!f) return;
+          if (f.layer.id === "place-markers") {
+            onSelectRef.current(String(f.properties.id));
+          } else if (((f.state as { count?: number })?.count ?? 0) > 0 && f.id != null) {
+            onSelectRef.current(String(f.id));
+          }
         });
-        map.on("click", "place-markers", (e) => {
-          const f = e.features?.[0];
-          if (!f || !map) return;
-          popup.setLngLat(e.lngLat).setText(`${f.properties.name}: ${f.properties.count} records`).addTo(map);
+        map.on("mousemove", (e) => {
+          if (!map) return;
+          const [f] = map.queryRenderedFeatures(e.point, { layers: ["place-markers", "country-fill"] });
+          const clickable = !!f && (f.layer.id === "place-markers" || ((f.state as { count?: number })?.count ?? 0) > 0);
+          map.getCanvas().style.cursor = clickable ? "pointer" : "";
         });
       });
     })().catch((e) => {
@@ -116,12 +139,57 @@ export function Globe({ counts }: { counts: PlaceCount[] }) {
 
     return () => {
       cancelled = true;
+      mapRef.current = null;
       map?.remove();
     };
-  }, [counts]);
+  }, []);
 
   if (failed) return <p className="p-4 text-sm text-red-600">The globe couldn&apos;t load (WebGL may be unavailable). Use the list instead.</p>;
   return <div ref={container} className="h-full w-full" aria-label="Globe of your records by country" role="region" />;
+}
+
+/** Re-shade the globe for new counts (e.g. after a year filter is applied) without rebuilding the map. */
+function applyCounts(map: MapLibreMap, counts: PlaceCount[]) {
+  map.setPaintProperty("country-fill", "fill-color", fillColor(counts));
+  (map.getSource("place-markers") as GeoJSONSource | undefined)?.setData(markerData(counts));
+  // If the countries GeoJSON is still loading, the sourcedata handler sets states once it lands.
+  if (map.isSourceLoaded("countries")) setCountryStates(map, counts);
+}
+
+function setCountryStates(map: MapLibreMap, counts: PlaceCount[]) {
+  // Clear first, so countries with no records under the new filter go blank.
+  map.removeFeatureState({ source: "countries" });
+  for (const c of counts) {
+    if (c.level === "country") map.setFeatureState({ source: "countries", id: c.place_id }, { count: c.record_count });
+  }
+}
+
+function fillColor(counts: PlaceCount[]): ExpressionSpecification {
+  const max = Math.max(1, ...counts.filter((c) => c.level === "country").map((c) => c.record_count));
+  // interpolate needs strictly ascending stops, so a max of 1 nudges the top stop up.
+  return [
+    "interpolate", ["linear"], ["coalesce", ["feature-state", "count"], 0],
+    0, "rgba(0,0,0,0)",
+    1, "#a7f3d0",
+    Math.max(max, 1.0001), "#047857",
+  ];
+}
+
+function markerData(counts: PlaceCount[]) {
+  return {
+    type: "FeatureCollection" as const,
+    features: counts
+      .filter((c) => c.level !== "country" && c.lat != null && c.lng != null)
+      .map((c) => ({
+        type: "Feature" as const,
+        properties: { id: c.place_id, name: c.name, count: c.record_count },
+        geometry: { type: "Point" as const, coordinates: [c.lng!, c.lat!] as [number, number] },
+      })),
+  };
+}
+
+function selectedFilter(id: string | null): FilterSpecification {
+  return ["==", ["id"], id ?? ""];
 }
 
 /** Insert fills under the basemap's labels so country names stay readable. */
