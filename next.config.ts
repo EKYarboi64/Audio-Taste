@@ -4,6 +4,10 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  images: {
+    // Discogs cover thumbnails in the record list.
+    remotePatterns: [{ protocol: "https", hostname: "i.discogs.com", pathname: "/**" }],
+  },
   turbopack: {
     rules: {
       "*.css": {

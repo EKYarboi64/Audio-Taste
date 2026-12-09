@@ -2,9 +2,21 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getAllowedUser } from "@/lib/supabase/server";
-import { Globe, type PlaceCount } from "@/components/Globe";
+import type { PlaceCount } from "@/components/Globe";
+import { CollectionView } from "@/components/CollectionView";
+import { currentYear } from "@/lib/filters/yearFilter";
+import { parseCollectionFilter, toRpcArgs } from "@/lib/filters/collectionFilter";
+import { groupGenreOptions, type GenreRow } from "@/lib/filters/genreFilter";
 
-export default function Home() {
+type Summary = {
+  collection_total: number;
+  matching_total: number;
+  matching_unplaced: number;
+  unknown_year_hidden: number;
+  unknown_genre_hidden: number;
+};
+
+export default function Home({ searchParams }: PageProps<"/">) {
   return (
     <main className="relative flex h-dvh flex-col">
       <header className="flex items-center justify-between gap-4 border-b border-zinc-200 px-4 py-2 dark:border-zinc-800">
@@ -17,31 +29,48 @@ export default function Home() {
         </nav>
       </header>
       <Suspense fallback={<p className="p-4 text-sm text-zinc-500">Loading your collection…</p>}>
-        <CollectionGlobe />
+        <CollectionGlobe searchParams={searchParams} />
       </Suspense>
     </main>
   );
 }
 
-async function CollectionGlobe() {
+async function CollectionGlobe({ searchParams }: { searchParams: PageProps<"/">["searchParams"] }) {
   const user = await getAllowedUser();
   if (!user) redirect("/login");
 
-  const [{ data: counts, error }, { count: unplaced }] = await Promise.all([
-    user.supabase.rpc("place_counts", { p_level: "country", p_user_id: user.id }),
-    user.supabase.from("collection_items").select("id", { count: "exact", head: true }).eq("user_id", user.id).is("place_id", null),
+  // The filters live in the URL (see lib/filters/collectionFilter), so Apply is just a navigation.
+  const filter = parseCollectionFilter(await searchParams);
+  const filterArgs = toRpcArgs(filter);
+
+  const [
+    { data: counts, error },
+    { data: summaryRows, error: summaryError },
+    { data: genreRows, error: genreError },
+  ] = await Promise.all([
+    user.supabase.rpc("place_counts", { p_level: "country", p_user_id: user.id, ...filterArgs }),
+    user.supabase.rpc("collection_summary", { p_user_id: user.id, ...filterArgs }),
+    user.supabase.rpc("collection_genres", { p_user_id: user.id }),
   ]);
-  if (error) {
+  const failure = error ?? summaryError ?? genreError;
+  if (failure) {
     return (
       <p role="alert" className="p-4 text-sm text-red-600">
-        Couldn&apos;t load your collection: {error.message}
+        Couldn&apos;t load your collection: {failure.message}
       </p>
     );
   }
   const rows = (counts ?? []) as PlaceCount[];
-  const total = rows.reduce((n, r) => n + Number(r.record_count), 0) + (unplaced ?? 0);
+  const raw = ((summaryRows ?? []) as Summary[])[0];
+  const summary = {
+    collectionTotal: Number(raw?.collection_total ?? 0),
+    total: Number(raw?.matching_total ?? 0),
+    unplaced: Number(raw?.matching_unplaced ?? 0),
+    hiddenUnknownYear: Number(raw?.unknown_year_hidden ?? 0),
+    hiddenUnknownGenre: Number(raw?.unknown_genre_hidden ?? 0),
+  };
 
-  if (total === 0) {
+  if (summary.collectionTotal === 0) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-4 text-center">
         <p>No records yet.</p>
@@ -50,25 +79,16 @@ async function CollectionGlobe() {
     );
   }
 
-  const sorted = [...rows].sort((a, b) => b.record_count - a.record_count);
   return (
-    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-      <div className="min-h-[60vh] flex-1 md:min-h-0">
-        <Globe counts={rows.map((r) => ({ ...r, record_count: Number(r.record_count) }))} />
-      </div>
-      {/* Keyboard / screen-reader friendly view of the same data. */}
-      <aside className="max-h-[40vh] overflow-y-auto border-t border-zinc-200 p-4 text-sm md:max-h-none md:w-64 md:border-l md:border-t-0 dark:border-zinc-800">
-        <p className="mb-2 font-medium">{total} records</p>
-        {!!unplaced && <p className="mb-3 text-amber-700 dark:text-amber-400">{unplaced} unplaced</p>}
-        <ul className="flex flex-col gap-1">
-          {sorted.map((r) => (
-            <li key={r.place_id} className="flex justify-between gap-2">
-              <span>{r.name}</span>
-              <span className="tabular-nums text-zinc-500">{r.record_count}</span>
-            </li>
-          ))}
-        </ul>
-      </aside>
-    </div>
+    <CollectionView
+      counts={rows.map((r) => ({ ...r, record_count: Number(r.record_count) }))}
+      total={summary.total}
+      unplaced={summary.unplaced}
+      hiddenUnknownYear={summary.hiddenUnknownYear}
+      hiddenUnknownGenre={summary.hiddenUnknownGenre}
+      filter={filter}
+      genreOptions={groupGenreOptions((genreRows ?? []) as GenreRow[])}
+      maxYear={currentYear()}
+    />
   );
 }
