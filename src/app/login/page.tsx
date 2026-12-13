@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
+import { passcodeConfig } from "@/lib/auth/passcode";
 import { LoginForm } from "./LoginForm";
 
 export const metadata: Metadata = { title: "Sign in · Record Globe" };
@@ -11,9 +13,17 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
       <Suspense fallback={null}>
         <LinkError searchParams={searchParams} />
       </Suspense>
-      <LoginForm />
+      <Suspense fallback={<LoginForm passcodeEnabled={false} />}>
+        <LoginOptions />
+      </Suspense>
     </main>
   );
+}
+
+/** Reads PASSCODE per request (not at build time) so setting, clearing or expiring it takes effect. */
+async function LoginOptions() {
+  await connection();
+  return <LoginForm passcodeEnabled={passcodeConfig() !== null} />;
 }
 
 async function LinkError({ searchParams }: Pick<PageProps<"/login">, "searchParams">) {
