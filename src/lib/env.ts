@@ -10,6 +10,9 @@ const ServerEnv = z.object({
   DISCOGS_TOKEN: z.string().min(1),
   DISCOGS_USER_AGENT: z.string().min(1),
   MUSICBRAINZ_USER_AGENT: z.string().min(1),
+  // Optional: without them, Spotify matching is skipped and previews show "not matched yet".
+  SPOTIFY_CLIENT_ID: z.string().optional().transform((v) => v?.trim() || undefined),
+  SPOTIFY_CLIENT_SECRET: z.string().optional().transform((v) => v?.trim() || undefined),
 });
 
 export type ServerEnv = z.infer<typeof ServerEnv>;

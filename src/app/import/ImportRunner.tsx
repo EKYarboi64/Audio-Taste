@@ -8,6 +8,7 @@ const PHASE_LABEL: Record<StepResult["phase"], string> = {
   artists: "Looking up where each artist is from (MusicBrainz)",
   fallback: "Checking first-release countries for the rest",
   placing: "Placing records on the globe",
+  spotify: "Finding each album on Spotify for previews",
   done: "Done",
 };
 
@@ -77,7 +78,9 @@ export function ImportRunner() {
     loop(body.job.id);
   }
 
-  const remaining = step ? step.remaining.masters + step.remaining.artists + step.remaining.fallback : null;
+  const remaining = step
+    ? step.remaining.masters + step.remaining.artists + step.remaining.fallback + (step.remaining.spotify ?? 0)
+    : null;
   const doneCount = job?.lookups_done ?? 0;
   const pct =
     job?.status === "done" ? 100 : remaining != null ? Math.round((doneCount / Math.max(1, doneCount + remaining)) * 100) : 0;

@@ -11,6 +11,10 @@ export type PlaceRecord = {
   thumb_url: string | null;
   /** The year the filter used (original or pressing, per the filter's basis). null = unknown. */
   year: number | null;
+  /** Spotify album for the preview embed; null unless spotify_status is 'found' or 'manual'. */
+  spotify_album_id: string | null;
+  /** null = not matched yet (the panel asks /api/releases/[id]/spotify on click). */
+  spotify_status: "found" | "not_found" | "manual" | null;
 };
 
 const PlaceId = z.string().trim().min(1).max(64);

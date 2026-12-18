@@ -15,6 +15,9 @@ import { artistOrigin } from "@/lib/places/artistOrigin";
 import { placeForDiscogsCountry } from "@/lib/places/discogsCountry";
 import { PlaceIndex, type PlaceRow } from "@/lib/places/placeIndex";
 import { resolvePlace, type PlaceSource } from "@/lib/places/resolvePlace";
+import { SpotifyAuthError } from "@/lib/spotify/client";
+import { matchInput, resolveSpotify } from "@/lib/spotify/match";
+import { saveMatch, spotifyClient } from "@/lib/spotify/server";
 
 export type ImportJob = {
   id: number;
@@ -29,8 +32,8 @@ export type ImportJob = {
 
 export type StepResult = {
   job: ImportJob;
-  phase: "masters" | "artists" | "fallback" | "placing" | "done";
-  remaining: { masters: number; artists: number; fallback: number };
+  phase: "masters" | "artists" | "fallback" | "placing" | "spotify" | "done";
+  remaining: { masters: number; artists: number; fallback: number; spotify: number };
   placed?: { system: number; discogs: number; manual: number; unplaced: number };
 };
 
@@ -142,17 +145,26 @@ type ItemRow = {
   place_source: PlaceSource | null;
   release: {
     discogs_release_id: number;
+    title: string;
+    artists: { name: string; anv?: string | null }[] | null;
     master_id: number | null;
+    pressing_year: number | null;
     pressing_country_raw: string | null;
     primary_artist_id: number | null;
     artist: { discogs_artist_id: number; lookup_status: "pending" | "found" | "not_found"; origin_place_id: string | null } | null;
-    master: { master_id: number; main_release_id: number | null; original_country_raw: string | null } | null;
+    master: { master_id: number; main_release_id: number | null; original_country_raw: string | null; original_year: number | null } | null;
+    /** The release_spotify row (one-to-one); null until the release has been matched. */
+    spotify: { status: string } | { status: string }[] | null;
   };
 };
 
 const ITEM_SELECT =
-  "id, place_id, place_source, release:releases!inner(discogs_release_id, master_id, pressing_country_raw, primary_artist_id, " +
-  "artist:artists(discogs_artist_id, lookup_status, origin_place_id), master:masters(master_id, main_release_id, original_country_raw))";
+  "id, place_id, place_source, release:releases!inner(discogs_release_id, title, artists, master_id, pressing_year, pressing_country_raw, " +
+  "primary_artist_id, artist:artists(discogs_artist_id, lookup_status, origin_place_id), " +
+  "master:masters(master_id, main_release_id, original_country_raw, original_year), spotify:release_spotify(status))";
+
+/** PostgREST embeds a one-to-one relation as an object, but be safe if it ever comes back as a list. */
+const spotifyMatched = (r: ItemRow["release"]) => (Array.isArray(r.spotify) ? r.spotify.length > 0 : r.spotify != null);
 
 /** True when the record will need the Discogs first-release country to be placed. */
 function needsFallback(it: ItemRow) {
@@ -181,6 +193,7 @@ function fallbackTodo(items: ItemRow[]) {
  *   2. artists  – origin from MusicBrainz, once per artist ever
  *   3. fallback – Discogs first-release country, only for records the artist step couldn't place
  *   4. placing  – sets place_id / place_source on every non-manual copy
+ *   5. spotify  – Spotify album for previews, once per release ever (skipped without credentials)
  */
 export async function runStep(db: SupabaseClient, userId: string, jobId: number, budgetMs = 40_000): Promise<StepResult> {
   const deadline = Date.now() + budgetMs;
@@ -190,7 +203,7 @@ export async function runStep(db: SupabaseClient, userId: string, jobId: number,
   const job = (await must(
     db.from("import_jobs").select(JOB_COLUMNS).eq("id", jobId).eq("user_id", userId).single(),
   )) as ImportJob;
-  if (job.status !== "running") return { job, phase: "done", remaining: { masters: 0, artists: 0, fallback: 0 } };
+  if (job.status !== "running") return { job, phase: "done", remaining: { masters: 0, artists: 0, fallback: 0, spotify: 0 } };
 
   const items = (await must(db.from("collection_items").select(ITEM_SELECT).eq("user_id", userId))) as unknown as ItemRow[];
   let done = 0;
@@ -205,6 +218,12 @@ export async function runStep(db: SupabaseClient, userId: string, jobId: number,
         .filter((i) => i.release.artist?.lookup_status === "pending")
         .map((i) => [i.release.artist!.discogs_artist_id, i.release.artist!]),
     );
+  const spotify = spotifyClient();
+  let spotifyOff = !spotify;
+  const pendingSpotify = () =>
+    spotifyOff
+      ? new Map<number, ItemRow["release"]>()
+      : new Map(items.filter((i) => !spotifyMatched(i.release)).map((i) => [i.release.discogs_release_id, i.release]));
 
   const finishStep = async (phase: StepResult["phase"], extra?: Partial<StepResult>): Promise<StepResult> => {
     const updated = (await must(
@@ -224,13 +243,18 @@ export async function runStep(db: SupabaseClient, userId: string, jobId: number,
     return {
       job: updated,
       phase,
-      remaining: { masters: pendingMasters().size, artists: pendingArtists().size, fallback: fb.masters.size + fb.releases.size },
+      remaining: {
+        masters: pendingMasters().size,
+        artists: pendingArtists().size,
+        fallback: fb.masters.size + fb.releases.size,
+        spotify: pendingSpotify().size,
+      },
       ...extra,
     };
   };
 
   /** Runs one lookup. Transient errors end the step (row stays pending); others mark it failed. */
-  const attempt = async (fn: () => Promise<void>, onPermanentFailure: () => Promise<void>) => {
+  const attempt = async (fn: () => Promise<void>, onPermanentFailure: (e: unknown) => Promise<void>) => {
     try {
       await fn();
       done++;
@@ -240,7 +264,7 @@ export async function runStep(db: SupabaseClient, userId: string, jobId: number,
         return false;
       }
       console.error("import lookup failed", e);
-      await onPermanentFailure();
+      await onPermanentFailure(e);
       failed++;
     }
     return true;
@@ -365,5 +389,37 @@ export async function runStep(db: SupabaseClient, userId: string, jobId: number,
         .or("place_source.is.null,place_source.neq.manual"),
     );
   }
+
+  // 5. Spotify: after placing, so the globe is ready before previews are. Insert-only, so manual rows stay.
+  if (spotify && pendingSpotify().size) {
+    // Bad credentials are a setup problem: skip matching (rows stay unmatched for next time), don't mark misses.
+    try {
+      await spotify.accessToken();
+    } catch (e) {
+      if (isTransient(e)) return finishStep("spotify", { placed });
+      console.error("Spotify sign-in failed; skipping matching", e);
+      spotifyOff = true;
+    }
+  }
+  for (const r of pendingSpotify().values()) {
+    if (spotifyOff) break;
+    if (outOfTime() || stoppedEarly) return finishStep("spotify", { placed });
+    await attempt(
+      async () => {
+        const albumId = await resolveSpotify(spotify!, matchInput(r));
+        await saveMatch(db, r.discogs_release_id, albumId);
+        r.spotify = { status: albumId ? "found" : "not_found" };
+      },
+      async (e) => {
+        if (e instanceof SpotifyAuthError) {
+          spotifyOff = true;
+          return;
+        }
+        await saveMatch(db, r.discogs_release_id, null);
+        r.spotify = { status: "not_found" };
+      },
+    );
+  }
+  if (stoppedEarly) return finishStep("spotify", { placed });
   return finishStep("done", { placed });
 }
