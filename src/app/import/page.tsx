@@ -9,7 +9,7 @@ export default function ImportPage() {
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-10">
       <div className="flex items-baseline justify-between">
         <h1 className="text-2xl font-semibold">Import your Discogs collection</h1>
-        <Link href="/" className="text-sm underline">Globe</Link>
+        <Link href="/" className="text-sm underline">Map</Link>
       </div>
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
         Each record is placed where its artist is from, using MusicBrainz. If MusicBrainz doesn&apos;t know, the

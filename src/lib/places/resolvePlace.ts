@@ -6,7 +6,7 @@ export type Placement =
 export const UNPLACED: Placement = { place_id: null, place_source: null };
 
 /**
- * Where a record sits on the globe. Order: a manual choice is never overridden; then the
+ * Where a record sits on the map. Order: a manual choice is never overridden; then the
  * artist's origin from MusicBrainz ('system'); then the country of the album's first release
  * on Discogs ('discogs'); otherwise Unplaced. Compilations by "Various" skip the artist step.
  */

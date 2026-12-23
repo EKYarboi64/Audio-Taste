@@ -8,7 +8,7 @@ import { YearFields } from "@/components/YearFields";
 import { GenreFields } from "@/components/GenreFields";
 
 /**
- * Filters button over the globe, opening one panel with a Year section and a Genre section. Nothing changes
+ * Filters button over the map, opening one panel with a Year section and a Genre section. Nothing changes
  * until Apply, which puts every filter in the URL; the server page then re-renders with filtered counts.
  */
 export function FilterPanel({

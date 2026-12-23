@@ -1,7 +1,7 @@
 import { get, type ParamSource } from "./params";
 
 /**
- * The globe's genre filter (PRD F7). In the URL it is one list:
+ * The map's genre filter (PRD F7). In the URL it is one list:
  * `/?genres=Jazz;Funk / Soul|Afrobeat|Highlife;Folk, World, & Country`
  *
  * - `;` separates genres. `|` separates a genre from the styles picked under it, and the styles from each other.

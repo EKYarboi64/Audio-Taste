@@ -390,7 +390,7 @@ export async function runStep(db: SupabaseClient, userId: string, jobId: number,
     );
   }
 
-  // 5. Spotify: after placing, so the globe is ready before previews are. Insert-only, so manual rows stay.
+  // 5. Spotify: after placing, so the map is ready before previews are. Insert-only, so manual rows stay.
   if (spotify && pendingSpotify().size) {
     // Bad credentials are a setup problem: skip matching (rows stay unmatched for next time), don't mark misses.
     try {

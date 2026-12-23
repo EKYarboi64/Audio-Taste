@@ -7,7 +7,7 @@ const PHASE_LABEL: Record<StepResult["phase"], string> = {
   masters: "Fetching album years from Discogs",
   artists: "Looking up where each artist is from (MusicBrainz)",
   fallback: "Checking first-release countries for the rest",
-  placing: "Placing records on the globe",
+  placing: "Placing records on the map",
   spotify: "Finding each album on Spotify for previews",
   done: "Done",
 };
@@ -132,7 +132,7 @@ export function ImportRunner() {
         </button>
         {job?.status === "done" && (
           <Link href="/" className="rounded-md border border-zinc-300 px-4 py-2 dark:border-zinc-700">
-            View the globe
+            View the map
           </Link>
         )}
       </div>

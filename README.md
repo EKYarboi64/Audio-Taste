@@ -1,8 +1,8 @@
 # Record Globe
 
-Import a Discogs collection and see each record on a 3D globe, placed where its artist is from.
+Import a Discogs collection and see each record on a world map, placed where its artist is from.
 
-Stack: Next.js 16 (App Router, Cache Components) · Supabase (Postgres + Auth) · MapLibre GL (globe projection) · Vitest.
+Stack: Next.js 16 (App Router, Cache Components) · Supabase (Postgres + Auth) · MapLibre GL (flat Web Mercator map) · Vitest.
 
 ## Setup
 

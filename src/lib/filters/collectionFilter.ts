@@ -11,7 +11,7 @@ import {
 import { describeGenres, isGenreActive, parseGenreFilter, serializeGenres, toGenreRpcArgs, type GenreFilter } from "./genreFilter";
 
 /**
- * Every filter on the globe, together. The home page, /api/records and the Filters panel all go through
+ * Every filter on the map, together. The home page, /api/records and the Filters panel all go through
  * this module, so applying one filter never drops another from the URL. Filters combine with AND.
  */
 export type CollectionFilter = { year: YearFilter; genre: GenreFilter };

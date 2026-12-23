@@ -2,7 +2,7 @@ import { z } from "zod";
 import { get, type ParamSource } from "./params";
 
 /**
- * The globe's year filter (PRD F6). It lives in the home page URL, e.g. `/?basis=original&decades=1960,1990`
+ * The map's year filter (PRD F6). It lives in the home page URL, e.g. `/?basis=original&decades=1960,1990`
  * or `/?basis=pressing&from=1970&to=1989`, and the server page, /api/records and the filter panel all read
  * it through this module so they agree on what's valid.
  *

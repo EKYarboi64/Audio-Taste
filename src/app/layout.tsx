@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Record Globe",
-  description: "Your record collection on a globe",
+  description: "Your record collection on a world map",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

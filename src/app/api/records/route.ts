@@ -20,7 +20,7 @@ export type PlaceRecord = {
 const PlaceId = z.string().trim().min(1).max(64);
 
 /**
- * The signed-in user's records at one globe place (country rollup, matching place_counts).
+ * The signed-in user's records at one map place (country rollup, matching place_counts).
  * Accepts the same filter params as the home page (see lib/filters/collectionFilter).
  */
 export async function GET(request: NextRequest) {

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getAllowedUser } from "@/lib/supabase/server";
-import type { PlaceCount } from "@/components/Globe";
+import type { PlaceCount } from "@/components/WorldMap";
 import { CollectionView } from "@/components/CollectionView";
 import { currentYear } from "@/lib/filters/yearFilter";
 import { parseCollectionFilter, toRpcArgs } from "@/lib/filters/collectionFilter";
@@ -29,13 +29,13 @@ export default function Home({ searchParams }: PageProps<"/">) {
         </nav>
       </header>
       <Suspense fallback={<p className="p-4 text-sm text-zinc-500">Loading your collection…</p>}>
-        <CollectionGlobe searchParams={searchParams} />
+        <CollectionMap searchParams={searchParams} />
       </Suspense>
     </main>
   );
 }
 
-async function CollectionGlobe({ searchParams }: { searchParams: PageProps<"/">["searchParams"] }) {
+async function CollectionMap({ searchParams }: { searchParams: PageProps<"/">["searchParams"] }) {
   const user = await getAllowedUser();
   if (!user) redirect("/login");
 

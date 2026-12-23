@@ -16,10 +16,10 @@ export type PlaceCount = {
 const BASEMAP = "https://tiles.openfreemap.org/styles/positron";
 
 /**
- * The MapLibre globe: countries shaded by record count, plus markers for continent-level placements.
+ * The flat MapLibre world map: countries shaded by record count, plus markers for continent-level placements.
  * Clicking a place with records calls onSelect; selectedId gets an outline.
  */
-export function Globe({
+export function WorldMap({
   counts,
   selectedId,
   onSelect,
@@ -66,8 +66,13 @@ export function Globe({
       const m = new maplibregl.Map({
         container: container.current,
         style: BASEMAP,
-        center: [10, 25],
-        zoom: 1.4,
+        // Flat Web Mercator (MapLibre's default). Open on the inhabited world; maxBounds keeps the view
+        // inside the map at every zoom (no empty space past the edges, and it sets the lowest zoom to match),
+        // and cuts off Antarctica, which Mercator inflates. Its longitudes sit just inside ±180: MapLibre's Mercator
+        // constrain wraps -180 and 180 to the same point, reads the range as zero wide, zooms to Infinity and throws.
+        bounds: [[-170, -56], [180, 78]],
+        maxBounds: [[-179.9999, -60], [179.9999, 85]],
+        renderWorldCopies: false,
         attributionControl: { compact: true },
       });
       map = m;
@@ -76,8 +81,6 @@ export function Globe({
 
       m.on("style.load", () => {
         if (!map) return;
-        map.setProjection({ type: "globe" });
-
         map.addSource("countries", { type: "geojson", data: "/geo/countries.geojson", promoteId: "id" });
         map.addLayer({
           id: "country-fill",
@@ -144,11 +147,11 @@ export function Globe({
     };
   }, []);
 
-  if (failed) return <p className="p-4 text-sm text-red-600">The globe couldn&apos;t load (WebGL may be unavailable). Use the list instead.</p>;
-  return <div ref={container} className="h-full w-full" aria-label="Globe of your records by country" role="region" />;
+  if (failed) return <p className="p-4 text-sm text-red-600">The map couldn&apos;t load (WebGL may be unavailable). Use the list instead.</p>;
+  return <div ref={container} className="h-full w-full" aria-label="World map of your records by country" role="region" />;
 }
 
-/** Re-shade the globe for new counts (e.g. after a year filter is applied) without rebuilding the map. */
+/** Re-shade the map for new counts (e.g. after a year filter is applied) without rebuilding the map. */
 function applyCounts(map: MapLibreMap, counts: PlaceCount[]) {
   map.setPaintProperty("country-fill", "fill-color", fillColor(counts));
   (map.getSource("place-markers") as GeoJSONSource | undefined)?.setData(markerData(counts));

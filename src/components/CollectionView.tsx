@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { Globe, type PlaceCount } from "@/components/Globe";
+import { WorldMap, type PlaceCount } from "@/components/WorldMap";
 import { FilterPanel } from "@/components/FilterPanel";
 import { SpotifyPreview, warmSpotify } from "@/components/SpotifyPreview";
 import type { PlaceRecord } from "@/app/api/records/route";
@@ -21,7 +21,7 @@ type LookupError = { releaseId: number; message: string };
 const spotifySearchUrl = (r: PlaceRecord) =>
   `https://open.spotify.com/search/${encodeURIComponent(`${r.artists_display} ${r.title}`)}`;
 
-/** The globe plus a side panel that shows either every place, or the records in the selected one. */
+/** The world map plus a side panel that shows either every place, or the records in the selected one. */
 export function CollectionView({
   counts,
   total,
@@ -122,7 +122,7 @@ export function CollectionView({
   return (
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
       <div className="relative min-h-[60vh] flex-1 md:min-h-0">
-        <Globe counts={counts} selectedId={selectedId} onSelect={select} />
+        <WorldMap counts={counts} selectedId={selectedId} onSelect={select} />
         <FilterPanel filter={filter} maxYear={maxYear} genreOptions={genreOptions} />
       </div>
       {/* Keyboard / screen-reader friendly view of the same data. */}
